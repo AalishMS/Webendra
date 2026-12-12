@@ -7,6 +7,11 @@ const nextButton = document.querySelector(".arrow--next");
 const catalogueNumber = document.querySelector("#catalogue-number");
 const shareButton = document.querySelector("#share-btn");
 const copyImageButton = document.querySelector("#copy-image-btn");
+const randomButton = document.querySelector("#random-btn");
+const indexButton = document.querySelector("#index-btn");
+const indexDialog = document.querySelector("#index-dialog");
+const indexGrid = document.querySelector("#index-grid");
+const indexCloseButton = document.querySelector("#index-close");
 const toast = document.querySelector("#toast");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const structuredData = document.querySelector("#structured-data");
@@ -34,17 +39,43 @@ const collectionStructuredData = JSON.stringify({
 });
 
 let currentIndex = getIndexFromPath();
+let displayedIndex = currentIndex;
+let travelDirection = 1;
 let toastTimeout = 0;
 const nearbyImages = new Map();
 let nearbyTimer = 0;
 
+// WebP display sizes come from image-variants.js; without it, the PNG is used.
+function setPortrait(image, character, options) {
+  if (typeof applyPortrait === "function") return applyPortrait(image, character, options);
+  if (image.getAttribute("src") !== character.image) image.src = character.image;
+  return image;
+}
+
+async function decodePortrait(image, character) {
+  try {
+    await image.decode();
+  } catch (error) {
+    // A missing or unsupported WebP size retries the original PNG once.
+    if (!image.hasAttribute("srcset")) throw error;
+    image.removeAttribute("srcset");
+    image.src = character.image;
+    await image.decode();
+  }
+}
+
+function displayedSource(image) {
+  return image?.currentSrc || image?.src || "";
+}
+
 function prepareNearbyImage(index) {
   if (nearbyImages.has(index)) return nearbyImages.get(index);
 
+  const character = characters[index];
   const image = new Image();
   image.fetchPriority = "low";
-  image.src = characters[index].image;
-  const prepared = { image, decoded: image.decode() };
+  setPortrait(image, character, { fallback: false });
+  const prepared = { image, decoded: decodePortrait(image, character) };
   nearbyImages.set(index, prepared);
   prepared.decoded.catch(() => {
     if (nearbyImages.get(index) === prepared) nearbyImages.delete(index);
@@ -60,11 +91,13 @@ function queueNearbyImages(index) {
     if (index !== currentIndex || document.hidden) return;
     const next = (index + 1) % characters.length;
     const previous = (index - 1 + characters.length) % characters.length;
+    // Fetch the neighbor in the direction of travel first.
+    const wanted = travelDirection < 0 ? [previous, next] : [next, previous];
+    if (randomUsed) wanted.push(peekRandomIndex());
     for (const key of nearbyImages.keys()) {
-      if (key !== next && key !== previous) nearbyImages.delete(key);
+      if (!wanted.includes(key)) nearbyImages.delete(key);
     }
-    // The next arrow is the common path. Fetch the other neighbor afterward.
-    for (const neighbor of [next, previous]) {
+    for (const neighbor of wanted) {
       if (index !== currentIndex) return;
       try {
         await prepareNearbyImage(neighbor).decoded;
@@ -75,10 +108,10 @@ function queueNearbyImages(index) {
   }, 0);
 }
 
-function cacheViewedImage(path) {
-  if (!("serviceWorker" in navigator) || navigator.serviceWorker.controller) return;
+function cacheViewedImage(url) {
+  if (!url || !("serviceWorker" in navigator) || navigator.serviceWorker.controller) return;
   navigator.serviceWorker.ready.then((registration) => {
-    registration.active?.postMessage({ type: "CACHE_VIEWED_IMAGE", url: path });
+    registration.active?.postMessage({ type: "CACHE_VIEWED_IMAGE", url });
   }).catch(() => {});
 }
 
@@ -94,7 +127,7 @@ function updateCuratorMeta(index) {
   catalogueNumber.textContent = `№ ${String(index + 1).padStart(digits, "0")} / ${String(characters.length).padStart(digits, "0")}`;
   shareButton.setAttribute("aria-label", `Share ${character.name}`);
   copyImageButton?.setAttribute("aria-label", `Copy image of ${character.name}`);
-  
+
   const writeReviewBtn = document.querySelector("#write-review-btn");
   if (writeReviewBtn) {
     writeReviewBtn.setAttribute("aria-label", `Write a review for ${character.name}`);
@@ -136,39 +169,49 @@ async function shareCurrentCharacter() {
 
 shareButton.addEventListener("click", shareCurrentCharacter);
 
+// The original PNG is what gets copied; offline, the displayed portrait is redrawn as PNG.
+async function currentPngBlob(character) {
+  let blob = null;
+  try {
+    const response = await fetch(character.image);
+    if (response.ok) blob = await response.blob();
+  } catch {
+    // Fall through to the portrait already on screen.
+  }
+  if (!blob) {
+    const image = document.querySelector("#character-image");
+    if (!image?.naturalWidth) throw new Error("Image unavailable");
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d").drawImage(image, 0, 0);
+    blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("Encoding failed"))), "image/png");
+    });
+  }
+  return blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
+}
+
 async function copyCurrentImage() {
   const character = characters[currentIndex];
-  try {
-    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
-      throw new Error("Clipboard image unavailable");
-    }
-    let blob;
-    if ("caches" in window) {
-      try {
-        const cache = await caches.open("webendra-images");
-        const match = await cache.match(character.image);
-        if (match) {
-          blob = await match.blob();
-        }
-      } catch {
-        // Cache read failure should not block fetching directly
-      }
-    }
-    if (!blob) {
-      const response = await fetch(character.image);
-      if (!response.ok) throw new Error("Image fetch failed");
-      blob = await response.blob();
-    }
-    const pngBlob = blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        "image/png": pngBlob,
-      }),
-    ]);
-    showToast("Image copied");
-  } catch {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
     showToast("Image could not be copied.");
+    return;
   }
+  const pending = currentPngBlob(character);
+  pending.catch(() => {});
+  try {
+    // Safari keeps the click's clipboard permission only for a blob handed over immediately.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": pending })]);
+  } catch {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": await pending })]);
+    } catch {
+      showToast("Image could not be copied.");
+      return;
+    }
+  }
+  showToast("Image copied");
 }
 
 copyImageButton?.addEventListener("click", copyCurrentImage);
@@ -261,16 +304,16 @@ function renderInitialCharacter() {
   const expectedPath = currentIndex === 0 && window.location.pathname === "/"
     ? "/" : getCharacterPath(currentIndex);
 
-  image.src = character.image;
   image.alt = character.alt;
-  if (image.complete && image.naturalWidth > 0) {
-    cacheViewedImage(character.image);
+  setPortrait(image, character);
+  const onReady = () => {
+    cacheViewedImage(displayedSource(image));
     queueNearbyImages(currentIndex);
+  };
+  if (image.complete && image.naturalWidth > 0) {
+    onReady();
   } else {
-    image.addEventListener("load", () => {
-      cacheViewedImage(character.image);
-      queueNearbyImages(currentIndex);
-    }, { once: true });
+    image.addEventListener("load", onReady, { once: true });
   }
   heading.textContent = character.displayName ?? character.name;
   updateCuratorMeta(currentIndex);
@@ -308,13 +351,34 @@ function clearPreviousTransition(container, selector, incomingClass) {
   return visibleLayer;
 }
 
-async function showCharacter(index, { updateHistory = true } = {}) {
+// The settled portrait and name, which a touch drag moves with the finger.
+function dragLayers() {
+  return [imageFrame.querySelector("#character-image"), name.querySelector(".character-name:last-child")]
+    .filter(Boolean);
+}
+
+function settleDrag() {
+  for (const layer of dragLayers()) {
+    if (!layer.style.transform && !layer.style.opacity) continue;
+    const from = { transform: layer.style.transform || "none", opacity: layer.style.opacity || "1" };
+    layer.style.removeProperty("transform");
+    layer.style.removeProperty("opacity");
+    if (!reduceMotion.matches) {
+      layer.animate([from, { transform: "none", opacity: 1 }], {
+        duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+      });
+    }
+  }
+}
+
+async function showCharacter(index, { updateHistory = true, gesture = false } = {}) {
   const nextIndex = (index + characters.length) % characters.length;
   if (nextIndex === currentIndex) return;
 
   const character = characters[nextIndex];
   const direction = nextIndex === (currentIndex - 1 + characters.length) % characters.length ? -1 : 1;
   const thisTransition = ++transitionId;
+  travelDirection = direction;
   currentIndex = nextIndex;
   updateCuratorMeta(nextIndex);
   updateSeo(nextIndex, !updateHistory && window.location.pathname === "/" ? "/" : getCharacterPath(nextIndex));
@@ -323,20 +387,24 @@ async function showCharacter(index, { updateHistory = true } = {}) {
   const nextImage = prepared?.image ?? new Image();
   if (!prepared) {
     nextImage.fetchPriority = "high";
-    nextImage.src = character.image;
+    setPortrait(nextImage, character, { fallback: false });
   }
   nextImage.alt = character.alt;
   nextImage.className = "character-image character-image--incoming";
 
+  // Dim the current portrait only when the next one is genuinely slow.
+  const waitTimer = window.setTimeout(() => {
+    if (thisTransition === transitionId) imageFrame.classList.add("is-waiting");
+  }, 180);
   try {
-    await (prepared?.decoded ?? nextImage.decode());
+    await (prepared?.decoded ?? decodePortrait(nextImage, character));
   } catch {
     if (!nextImage.naturalWidth) {
+      window.clearTimeout(waitTimer);
       if (thisTransition === transitionId) {
-        const displayedUrl = new URL(document.querySelector("#character-image").src);
-        const displayedPath = displayedUrl.pathname + displayedUrl.search;
-        const displayedIndex = characters.findIndex((item) => item.image === displayedPath);
-        currentIndex = displayedIndex < 0 ? 0 : displayedIndex;
+        imageFrame.classList.remove("is-waiting");
+        settleDrag();
+        currentIndex = displayedIndex;
         updateCuratorMeta(currentIndex);
         const previousPath = window.location.pathname === "/" ? "/" : getCharacterPath(currentIndex);
         updateSeo(currentIndex, previousPath);
@@ -348,9 +416,10 @@ async function showCharacter(index, { updateHistory = true } = {}) {
       return;
     }
   }
+  window.clearTimeout(waitTimer);
 
   if (thisTransition !== transitionId) return;
-  cacheViewedImage(character.image);
+  cacheViewedImage(displayedSource(nextImage));
 
   const currentFrameHeight = imageFrame.getBoundingClientRect().height;
   imageFrame.getAnimations().forEach((animation) => animation.cancel());
@@ -365,11 +434,13 @@ async function showCharacter(index, { updateHistory = true } = {}) {
     "img",
     "character-image--incoming",
   );
+  imageFrame.classList.remove("is-waiting");
 
   previousImage.removeAttribute("id");
   previousImage.setAttribute("aria-hidden", "true");
   nextImage.id = "character-image";
   imageFrame.append(nextImage);
+  displayedIndex = nextIndex;
   queueNearbyImages(nextIndex);
 
   const maxImageHeight = Number.parseFloat(window.getComputedStyle(nextImage).maxHeight);
@@ -385,6 +456,7 @@ async function showCharacter(index, { updateHistory = true } = {}) {
   );
   const nextName = previousName.cloneNode(false);
   nextName.className = "character-name character-name--incoming";
+  nextName.removeAttribute("style");
   nextName.textContent = character.displayName ?? character.name;
   previousName.setAttribute("aria-hidden", "true");
   name.append(nextName);
@@ -406,6 +478,9 @@ async function showCharacter(index, { updateHistory = true } = {}) {
 
   const duration = 600;
   const easing = "cubic-bezier(0.16, 1, 0.3, 1)";
+  // A swipe carries the outgoing portrait on in the finger's direction.
+  const exitShift = gesture ? 72 : 5;
+  const entryShift = gesture ? 36 : 8;
 
   const frameAnimation = imageFrame.animate(
     [
@@ -418,14 +493,14 @@ async function showCharacter(index, { updateHistory = true } = {}) {
   const outgoingAnimation = previousImage.animate(
     [
       { opacity: previousImage.style.opacity || 1, transform: previousImage.style.transform || "none" },
-      { opacity: 0, transform: `translateX(${direction * -5}px) scale(0.992)` },
+      { opacity: 0, transform: `translateX(${direction * -exitShift}px) scale(0.992)` },
     ],
     { duration, easing, fill: "forwards" },
   );
 
   const incomingAnimation = nextImage.animate(
     [
-      { opacity: 0, transform: `translateX(${direction * 8}px) scale(1.012)` },
+      { opacity: 0, transform: `translateX(${direction * entryShift}px) scale(1.012)` },
       { opacity: 1, transform: "translateX(0) scale(1)" },
     ],
     { duration, easing, fill: "forwards" },
@@ -434,14 +509,14 @@ async function showCharacter(index, { updateHistory = true } = {}) {
   const outgoingNameAnimation = previousName.animate(
     [
       { opacity: previousName.style.opacity || 1, transform: previousName.style.transform || "none" },
-      { opacity: 0, transform: `translateX(${direction * -5}px) scale(0.992)` },
+      { opacity: 0, transform: `translateX(${direction * -exitShift}px) scale(0.992)` },
     ],
     { duration, easing, fill: "forwards" },
   );
 
   const incomingNameAnimation = nextName.animate(
     [
-      { opacity: 0, transform: `translateX(${direction * 8}px) scale(1.012)` },
+      { opacity: 0, transform: `translateX(${direction * entryShift}px) scale(1.012)` },
       { opacity: 1, transform: "translateX(0) scale(1)" },
     ],
     { duration, easing, fill: "forwards" },
@@ -452,6 +527,7 @@ async function showCharacter(index, { updateHistory = true } = {}) {
   if (thisTransition === transitionId) {
     outgoingAnimation.cancel();
     outgoingNameAnimation.cancel();
+    incomingNameAnimation.cancel();
     frameAnimation.cancel();
     previousImage.remove();
     previousName.remove();
@@ -468,23 +544,82 @@ async function showCharacter(index, { updateHistory = true } = {}) {
 previousButton.addEventListener("click", () => showCharacter(currentIndex - 1));
 nextButton.addEventListener("click", () => showCharacter(currentIndex + 1));
 
+// --- Randomendra: a shuffled bag, so every Endra appears before any repeats ---
+
+let randomBag = [];
+let randomUsed = false;
+
+function peekRandomIndex() {
+  randomBag = randomBag.filter((index) => index !== currentIndex);
+  if (!randomBag.length) {
+    randomBag = characters.map((_, index) => index).filter((index) => index !== currentIndex);
+    for (let i = randomBag.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [randomBag[i], randomBag[j]] = [randomBag[j], randomBag[i]];
+    }
+  }
+  return randomBag.at(-1);
+}
+
+function showRandomCharacter() {
+  if (characters.length < 2) return;
+  const index = peekRandomIndex();
+  randomBag.pop();
+  randomUsed = true;
+  showCharacter(index);
+}
+
+randomButton?.addEventListener("click", showRandomCharacter);
+
+// --- Touch: the portrait follows a horizontal swipe ---
+
 let touchStart = null;
 imageFrame.addEventListener("pointerdown", (event) => {
   if (event.pointerType !== "touch" || !event.isPrimary) return;
-  touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  touchStart = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    // Follow the finger only when no transition is mid-flight.
+    follow: !reduceMotion.matches && imageFrame.querySelectorAll("img").length === 1,
+    dragging: false,
+  };
   imageFrame.setPointerCapture(event.pointerId);
+});
+
+imageFrame.addEventListener("pointermove", (event) => {
+  if (!touchStart || event.pointerId !== touchStart.id || !touchStart.follow) return;
+  const deltaX = event.clientX - touchStart.x;
+  const deltaY = event.clientY - touchStart.y;
+  if (!touchStart.dragging) {
+    if (Math.abs(deltaX) < 8 || Math.abs(deltaX) < Math.abs(deltaY) * 1.3) return;
+    touchStart.dragging = true;
+  }
+  const offset = deltaX * 0.45;
+  const opacity = 1 - Math.min(Math.abs(deltaX) / 700, 0.3);
+  for (const layer of dragLayers()) {
+    layer.style.transform = `translateX(${offset}px)`;
+    layer.style.opacity = String(opacity);
+  }
 });
 
 imageFrame.addEventListener("pointerup", (event) => {
   if (!touchStart || event.pointerId !== touchStart.id) return;
   const deltaX = event.clientX - touchStart.x;
   const deltaY = event.clientY - touchStart.y;
+  const wasDragging = touchStart.dragging;
   touchStart = null;
-  if (Math.abs(deltaX) < 50 || Math.abs(deltaX) < Math.abs(deltaY) * 1.3) return;
-  showCharacter(currentIndex + (deltaX < 0 ? 1 : -1));
+  if (Math.abs(deltaX) < 50 || Math.abs(deltaX) < Math.abs(deltaY) * 1.3) {
+    if (wasDragging) settleDrag();
+    return;
+  }
+  showCharacter(currentIndex + (deltaX < 0 ? 1 : -1), { gesture: wasDragging });
 });
 
-imageFrame.addEventListener("pointercancel", () => { touchStart = null; });
+imageFrame.addEventListener("pointercancel", () => {
+  if (touchStart?.dragging) settleDrag();
+  touchStart = null;
+});
 
 window.addEventListener("popstate", () => {
   const index = getIndexFromPath();
@@ -495,6 +630,100 @@ window.addEventListener("popstate", () => {
     updateSeo(index, window.location.pathname === "/" ? "/" : getCharacterPath(index));
   }
 });
+
+// --- Indexendra: every Endra at a glance ---
+
+let indexBuilt = false;
+
+function buildIndex() {
+  if (indexBuilt || !indexGrid) return;
+  indexBuilt = true;
+  const digits = String(characters.length).length;
+  const fragment = document.createDocumentFragment();
+  characters.forEach((character, index) => {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.className = "index-item";
+    link.href = getCharacterPath(index);
+    link.dataset.index = String(index);
+    const thumb = document.createElement("span");
+    thumb.className = "index-thumb";
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    setPortrait(image, character, { sizes: "(max-width: 42rem) 30vw, 10rem" });
+    thumb.append(image);
+    const label = document.createElement("span");
+    label.className = "index-name";
+    label.textContent = character.displayName ?? character.name;
+    const number = document.createElement("span");
+    number.className = "index-number";
+    number.textContent = `№ ${String(index + 1).padStart(digits, "0")}`;
+    link.append(thumb, label, number);
+    item.append(link);
+    fragment.append(item);
+  });
+  indexGrid.append(fragment);
+}
+
+function openIndex() {
+  if (!indexDialog || indexDialog.open) return;
+  buildIndex();
+  let current = null;
+  for (const link of indexGrid.querySelectorAll(".index-item")) {
+    if (Number(link.dataset.index) === currentIndex) {
+      link.setAttribute("aria-current", "true");
+      current = link;
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+  indexDialog.showModal();
+  if (current) {
+    current.focus({ preventScroll: true });
+    current.scrollIntoView({ block: "center" });
+  }
+}
+
+if (indexDialog && indexGrid) {
+  indexButton?.addEventListener("click", openIndex);
+  indexCloseButton?.addEventListener("click", () => indexDialog.close());
+
+  indexGrid.addEventListener("click", (event) => {
+    const link = event.target.closest(".index-item");
+    // Modified clicks keep their usual meaning, such as opening a new tab.
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    indexDialog.close();
+    showCharacter(Number(link.dataset.index));
+  });
+
+  indexGrid.addEventListener("keydown", (event) => {
+    const link = event.target.closest(".index-item");
+    if (!link) return;
+    const links = [...indexGrid.querySelectorAll(".index-item")];
+    const position = links.indexOf(link);
+    const columns = window.getComputedStyle(indexGrid).gridTemplateColumns.split(" ").length || 1;
+    const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns };
+    let target;
+    if (event.key in moves) target = links[position + moves[event.key]];
+    else if (event.key === "Home") target = links[0];
+    else if (event.key === "End") target = links.at(-1);
+    else return;
+    event.preventDefault();
+    target?.focus();
+  });
+
+  // A click on the backdrop closes the index.
+  indexDialog.addEventListener("click", (event) => {
+    if (event.target !== indexDialog) return;
+    const rect = indexDialog.getBoundingClientRect();
+    const inside = event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+    if (!inside) indexDialog.close();
+  });
+}
 
 const curatorBtn = document.querySelector("#curator-colophon-btn");
 const curatorDialog = document.querySelector("#curator-dialog");
@@ -590,21 +819,24 @@ if (curatorBtn && curatorDialog) {
 
 document.addEventListener("keydown", (event) => {
   if (curatorDialog && !curatorDialog.hidden) return;
-  if (document.querySelector("#review-dialog")?.open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
       event.target.matches("input, textarea, select, [contenteditable=true]")) return;
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") event.preventDefault();
-  if (event.key === "ArrowLeft") {
-    showCharacter(currentIndex - 1);
-  }
-
-  if (event.key === "ArrowRight") {
-    showCharacter(currentIndex + 1);
-  }
-
-  if (event.code === "KeyC" && !event.shiftKey) {
-    shareCurrentCharacter();
-  }
+  const shortcuts = {
+    ArrowLeft: () => showCharacter(currentIndex - 1),
+    ArrowRight: () => showCharacter(currentIndex + 1),
+    Home: () => showCharacter(0),
+    End: () => showCharacter(characters.length - 1),
+  };
+  const letters = {
+    KeyC: shareCurrentCharacter,
+    KeyR: showRandomCharacter,
+    KeyG: openIndex,
+  };
+  const action = shortcuts[event.key] ?? (event.shiftKey ? null : letters[event.code]);
+  if (!action) return;
+  event.preventDefault();
+  action();
 });
 
 const kfcBtn = document.querySelector("#kfc-btn");

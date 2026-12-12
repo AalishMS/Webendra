@@ -152,7 +152,7 @@ const characters = [
   {
     name: "Peakendra",
     displayName: "Absolute Peakendra",
-    image: "/assets/peakendra-v2.png?v=94d8661892d1f178",
+    image: "/assets/peakendra-v2.png?v=499f2b59893f5f6c",
     alt: "Peakendra, a person holding back tears because it's so peak",
   },
 ];

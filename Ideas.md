@@ -292,3 +292,43 @@ must not be suggested again.
 | Selendra | A single golden-brown, crispy sel roti resting flat on a white surface. |
 | Yakkendra | A sturdy Himalayan yak standing squarely and facing forward with quiet authority. |
 | Harendra | A brown hare sitting upright with tall ears, facing the camera. |
+| Mulendra | A single white daikon radish with a neat tuft of green leaves. |
+| Saltendra | A clear glass salt shaker with a perforated steel cap, standing upright. |
+| Squidendra | A whole pink squid with its tentacles spread neatly beneath it, viewed from above. |
+| Winkendra | A straight-faced person giving the camera one deliberate wink. |
+| Zipendra | A chunky silver zipper on a narrow strip of black fabric, halfway open. |
+| Coinendra | A single gleaming gold coin balanced upright on its edge under dramatic studio lighting. |
+| Goosendra | A pure white goose standing upright with neck elongated, glaring directly at the camera. |
+| Pointendra | A serious person in business attire pointing one deliberate index finger directly at the camera. |
+| Popendra | A single fluffy white kernel of popped popcorn centered under crisp studio lighting. |
+| Violendra | A polished wooden violin standing upright under warm, dignified studio lighting. |
+| Baraendra | A golden-brown fried lentil patty centered on a traditional green sal-leaf plate. |
+| Chamarendra | A ceremonial white yak-tail whisk with an embossed silver handle. |
+| Chhurpendra | A single dense, hard cube of Himalayan yak cheese resting upright. |
+| Damarendra | A traditional two-headed wooden damaru drum with hanging striker beads. |
+| Danfendra | A vibrant Himalayan monal pheasant standing proudly with iridescent plumage. |
+| Gagrendra | A traditional hammered brass water vessel standing upright. |
+| Ghantendra | A traditional cast-brass ceremonial puja bell standing upright. |
+| Ghyuendra | A small traditional brass bowl filled with pure golden melted ghee. |
+| Gundrukendra | A modest mound of sundried fermented leafy greens in an earthenware dish. |
+| Kafalendra | A small cluster of ripe ruby-red wild Himalayan bayberries resting on a fresh leaf. |
+| Karuwendra | A classic Nepali brass water jug with an elongated spout under studio lighting. |
+| Khagendra | A cheerful Himalayan sparrow perched upright on a small wooden peg. |
+| Kulendra | A single vintage incandescent light bulb glowing steadily under studio lighting. |
+| Lapsiendra | A pair of plump green Nepali hog plums resting beside a single leaf. |
+| Madalendra | A traditional hand-carved Nepali madal drum resting horizontally on a small stand. |
+| Nanglendra | A classic flat round woven bamboo winnowing tray resting flat. |
+| Rudrakshyendra | A single large five-faced rudraksha seed resting upright on a plain surface. |
+| Shankhendra | A polished sacred white conch shell resting on an ornate brass tripod. |
+| Silautendra | A traditional black granite grinding stone with its cylindrical pestle resting on top. |
+| Topiendra | A classic patterned Nepali Dhaka topi resting squarely on a plain white stand. |
+| Almendra | A single whole almond under dramatic studio lighting. |
+| Dinendra | A Tyrannosaurus rex standing in side profile with its tiny arms held politely in front. |
+| Frankendra | A deadpan Frankenstein's monster with a flat-topped head and neck bolts, staring at the camera. |
+| Rhododendra | A single round cluster of red rhododendron blossoms on a short leafy stem. |
+| Sharpendra | A small steel pencil sharpener with one curl of pencil shaving beside it. |
+| Jalendra | A single glossy orange jalebi spiral resting flat on a plain white surface. |
+| Pressendra | A stainless steel pressure cooker with its whistle on top, standing upright under studio lighting. |
+| Rhinendra | A one-horned rhinoceros standing squarely and facing the camera with armored calm. |
+| Sumendra | A sumo wrestler standing in a wide, solemn stance, facing the camera. |
+| Tikendra | A straight-faced person with a large red Dashain tika on the forehead and jamara tucked behind one ear. |

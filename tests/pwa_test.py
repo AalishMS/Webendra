@@ -11,13 +11,30 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 image_requests = []
+# The URL the gallery is actually showing: a WebP display size, or the PNG fallback.
+DISPLAYED = "(() => { const url = new URL(document.querySelector('#character-image').currentSrc); return url.pathname + url.search; })()"
+
+
+def artwork_key(path):
+    """Name the portrait behind a PNG or one of its WebP display sizes."""
+    filename = path.rsplit("/", 1)[-1]
+    if path.startswith("/assets/variants/"):
+        return filename.removesuffix(".webp").rsplit("-", 1)[0]
+    return filename.removesuffix(".png")
+
+
+def displayed_is_cached(page):
+    page.wait_for_function(f"""async () => {{
+      const cache = await caches.open('webendra-images');
+      return !!(await cache.match({DISPLAYED}));
+    }}""")
 
 
 
 class SiteHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path.startswith("/assets/") and path.endswith(".png"):
+        if path.startswith("/assets/") and path.endswith((".png", ".webp")):
             image_requests.append(self.path)
         if path == "/character":
             self.path = "/index.html"
@@ -54,51 +71,47 @@ try:
         page.evaluate("navigator.serviceWorker.ready")
         catalogue = page.evaluate("characters.map(({ name, displayName, image }) => ({ name, displayName: displayName || name, image, slug: name.toLowerCase() }))")
         first, second, third, last = catalogue[0], catalogue[1], catalogue[2], catalogue[-1]
-        first_path = urlsplit(first["image"]).path
-        second_path = urlsplit(second["image"]).path
-        third_path = urlsplit(third["image"]).path
-        last_path = urlsplit(last["image"]).path
-        artwork_paths = {urlsplit(character["image"]).path for character in catalogue}
-        page.wait_for_function("""async () => {
-          const cache = await caches.open('webendra-images');
-          return !!(await cache.match(characters[0].image));
-        }""")
+        first_key, second_key, third_key, last_key = (
+            artwork_key(urlsplit(character["image"]).path) for character in (first, second, third, last))
+        artwork_keys = {artwork_key(urlsplit(character["image"]).path) for character in catalogue}
+        displayed_is_cached(page)
+        # Portraits arrive as lightweight WebP sizes, not the multi-megabyte PNGs.
+        assert urlsplit(page.evaluate(DISPLAYED)).path.endswith(".webp")
         assert page.locator('link[rel="manifest"]').get_attribute("href") == "/manifest.webmanifest"
         assert page.evaluate("fetch('/manifest.webmanifest').then(r => r.json()).then(m => m.display)") == "standalone"
-        assert set(requested_images) & artwork_paths == {first_path, second_path, last_path}
+        assert {artwork_key(path) for path in requested_images} & artwork_keys == {first_key, second_key, last_key}
 
         # Seed a stale unversioned portrait, then require the current URL to fetch real bytes.
-        page.evaluate("""async (firstPath) => {
+        portrait_url = page.evaluate(DISPLAYED)
+        portrait_path = urlsplit(portrait_url).path
+        page.evaluate("""async ([url, path]) => {
           const cache = await caches.open('webendra-images');
-          await cache.delete(characters[0].image);
-          await cache.put(firstPath, new Response('stale portrait', {
-            headers: { 'Content-Type': 'image/png' }
+          await cache.delete(url);
+          await cache.put(path, new Response('stale portrait', {
+            headers: { 'Content-Type': 'image/webp' }
           }));
-        }""", first_path)
+        }""", [portrait_url, portrait_path])
         page.reload()
         page.wait_for_load_state("networkidle")
         assert page.locator("#character-image").evaluate("image => image.naturalWidth > 0")
-        assert page.evaluate("""async () => {
+        assert page.evaluate("""async (url) => {
           const cache = await caches.open('webendra-images');
-          const response = await cache.match(characters[0].image);
+          const response = await cache.match(url);
           return response && (await response.blob()).size > 100;
-        }""")
-        portrait_url = page.evaluate("characters[0].image")
+        }""", portrait_url)
         count_before = image_requests.count(portrait_url)
         page.reload()
         page.wait_for_load_state("networkidle")
         assert image_requests.count(portrait_url) == count_before
-        assert not page.evaluate("""async (firstPath) => {
+        assert not page.evaluate("""async (path) => {
           const cache = await caches.open('webendra-images');
-          return !!(await cache.match(firstPath));
-        }""", first_path)
+          return !!(await cache.match(path));
+        }""", portrait_path)
 
         page.get_by_role("button", name="Rightendra, next character").click()
         page.wait_for_function("expected => document.querySelector('#character-name').textContent.trim() === expected", arg=second["displayName"])
-        page.wait_for_function("""async () => {
-          const cache = await caches.open('webendra-images');
-          return !!(await cache.match(characters[1].image));
-        }""")
+        displayed_is_cached(page)
+        second_url = page.evaluate(DISPLAYED)
 
         context.set_offline(True)
         page.goto(f"{base}/character/{second['slug']}")
@@ -158,10 +171,10 @@ try:
         page.goto(base)
         page.evaluate("navigator.serviceWorker.ready")
         page.wait_for_function("""async () => !(await caches.keys()).includes('webendra-shell-v0')""")
-        assert page.evaluate("""async () => {
+        assert page.evaluate("""async (url) => {
           const cache = await caches.open('webendra-images');
-          return !!(await cache.match(characters[1].image));
-        }""")
+          return !!(await cache.match(url));
+        }""", second_url)
 
         direct_context = browser.new_context()
         direct = direct_context.new_page()
@@ -170,7 +183,7 @@ try:
                   if request.resource_type == "image" else None)
         direct.goto(f"{base}/character/{second['slug']}")
         direct.wait_for_load_state("networkidle")
-        assert set(direct_images) & artwork_paths == {second_path, first_path, third_path}
+        assert {artwork_key(path) for path in direct_images} & artwork_keys == {second_key, first_key, third_key}
         direct_context.close()
         browser.close()
 finally:

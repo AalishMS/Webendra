@@ -33,6 +33,12 @@
   let listRequest = 0;
   let turnstileLoading = null;
   let pendingCaptchaReject = null;
+  // Every character's summary arrives in one request, so browsing never waits on ratings.
+  const summaryMaxAge = 60_000;
+  let summaries = null;
+  let summariesAt = 0;
+  let summariesPending = null;
+  let summaryRequestId = 0;
 
   function currentSlug() {
     const match = location.pathname.match(/^\/character\/([a-z]+)\/?$/i);
@@ -74,22 +80,59 @@
     listCount.textContent = knownReviewCount ? String(knownReviewCount) : "";
   }
 
-  async function loadSummary(requestGeneration = generation) {
+  function refreshSummaries({ force = false } = {}) {
+    if (summariesPending && !force) return summariesPending;
+    const id = ++summaryRequestId;
+    const request = (async () => {
+      const { data, error } = await client.from("review_summary")
+        .select("character_slug,average_rating,rating_count,review_count");
+      if (error) throw error;
+      // An older response must not overwrite a newer one, such as the refresh after posting.
+      if (id === summaryRequestId) {
+        summaries = new Map((data || []).map((row) => [row.character_slug, row]));
+        summariesAt = Date.now();
+      }
+    })();
+    summariesPending = request;
+    request.finally(() => {
+      if (summariesPending === request) summariesPending = null;
+    }).catch(() => {});
+    return request;
+  }
+
+  async function loadSummary({ force = false } = {}) {
+    const requestGeneration = generation;
     if (!client) {
       summaryStars.textContent = "☆☆☆☆☆";
       summaryText.textContent = "Reviews unavailable";
       dialogSummary.textContent = "Reviews are not configured yet.";
       return;
     }
-    summaryText.textContent = "Loading reviews…";
+    if (!navigator.onLine) {
+      displaySummary(null);
+      summaryButton.classList.remove("is-loading");
+      summaryText.textContent = "Reviews offline";
+      dialogSummary.textContent = "Reviews need a connection.";
+      return;
+    }
+    if (summaries) {
+      summaryButton.classList.remove("is-loading");
+      displaySummary(summaries.get(slug) || null);
+      if (!force && Date.now() - summariesAt < summaryMaxAge) return;
+    } else {
+      displaySummary(null);
+      summaryButton.classList.add("is-loading");
+    }
     try {
-      const { data, error } = await client.from("review_summary")
-        .select("average_rating,rating_count,review_count")
-        .eq("character_slug", slug).maybeSingle();
-      if (error) throw error;
-      if (requestGeneration === generation) displaySummary(data);
+      await refreshSummaries({ force });
+      if (requestGeneration !== generation) return;
+      summaryButton.classList.remove("is-loading");
+      displaySummary(summaries.get(slug) || null);
     } catch {
       if (requestGeneration !== generation) return;
+      summaryButton.classList.remove("is-loading");
+      // Keep showing the last known ratings rather than an error.
+      if (summaries) return;
       summaryText.textContent = navigator.onLine ? "Reviews unavailable" : "Reviews offline";
       dialogSummary.textContent = navigator.onLine
         ? "Reviews could not be loaded. Try again later."
@@ -270,7 +313,7 @@
       if (result.error) throw result.error;
       status(review ? "Review saved." : "Rating saved.");
       formDirty = false;
-      await Promise.all([loadSummary(), loadOwnReview(), loadReviews({ reset: true })]);
+      await Promise.all([loadSummary({ force: true }), loadOwnReview(), loadReviews({ reset: true })]);
     } catch (error) {
       if (dialog.open && requestedSlug === slug) {
         status(navigator.onLine
@@ -295,7 +338,6 @@
     characterName = nextName;
     title.textContent = characterName;
     summaryButton.setAttribute("aria-label", `Read and write reviews for ${characterName}`);
-    displaySummary(null);
     loadSummary();
   }
 
@@ -352,7 +394,7 @@
   window.addEventListener("webendra:characterchange", (event) => {
     changeCharacter(event.detail.slug, event.detail.name);
   });
-  window.addEventListener("online", () => loadSummary());
+  window.addEventListener("online", () => loadSummary({ force: true }));
   title.textContent = characterName;
   summaryButton.setAttribute("aria-label", `Read and write reviews for ${characterName}`);
   loadSummary();

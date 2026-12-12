@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v6";
+const CACHE_VERSION = "v7";
 const CACHE_PREFIX = "webendra-";
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 // Exact content-version URLs preserve unchanged portraits across shell upgrades.
@@ -8,6 +8,7 @@ const APP_FILES = [
   "/index.html",
   "/styles.css",
   "/catalogue.js",
+  "/image-variants.js",
   "/app.js",
   "/theme.js",
   "/reviews.js",
@@ -42,8 +43,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Portrait PNGs and their WebP display sizes are cached once viewed.
 function isCharacterImage(url) {
-  return url.origin === self.location.origin && /^\/assets\/[^/]+\.png$/.test(url.pathname) &&
+  return url.origin === self.location.origin &&
+    /^\/assets\/(?:[^/]+\.png|variants\/[^/]+\.webp)$/.test(url.pathname) &&
     !APP_PATHS.has(url.pathname);
 }
 

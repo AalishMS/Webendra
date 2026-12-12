@@ -63,7 +63,16 @@ for character in characters:
     assert parser.tags["og:image:width"] == "1200"
     assert parser.tags["og:image:height"] == "630"
     assert parser.tags["description"] == parser.tags["og:description"] == parser.tags["twitter:description"]
-    assert re.search(rf'<img\s+id="character-image"\s+src="{re.escape(character["image"])}"', html)
+    image_tag = re.search(rf'<img\s+id="character-image"\s+src="{re.escape(character["image"])}"\s+srcset="([^"]+)"\s+sizes="[^"]+"', html)
+    assert image_tag, f"{slug}: missing portrait srcset"
+    stem = Path(character["image"].split("?")[0]).stem
+    version = character["image"].split("?v=")[1]
+    for candidate in image_tag.group(1).split(", "):
+        url, width = candidate.split(" ")
+        assert url == f"/assets/variants/{stem}-{width[:-1]}.webp?v={version}", candidate
+        assert (ROOT / "assets" / "variants" / f"{stem}-{width[:-1]}.webp").is_file(), candidate
+    with Image.open(ROOT / character["image"].split("?")[0].lstrip("/")) as portrait:
+        assert f'width="{portrait.width}"' in html and f'height="{portrait.height}"' in html
     with Image.open(ROOT / "assets" / "share" / f"{slug}.png") as card:
         assert card.format == "PNG" and card.size == (1200, 630)
 
@@ -73,7 +82,7 @@ home.feed(home_html)
 assert home.title == "Webendra"
 assert home.tags["og:image"] == f"{SITE}/assets/webendra-share.png"
 first = characters[0]
-assert re.search(rf'<img\s+id="character-image"\s+src="{re.escape(first["image"])}"\s+alt="{re.escape(first["alt"])}"', home_html)
+assert re.search(rf'<img\s+id="character-image"\s+src="{re.escape(first["image"])}"\s+srcset="[^"]+"\s+sizes="[^"]+"\s+alt="{re.escape(first["alt"])}"', home_html)
 assert f'<h1 class="character-name">{first.get("displayName", first["name"])}</h1>' in home_html
 assert f'aria-label="Share {first["name"]}"' in home_html
 assert f'aria-label="Copy image of {first["name"]}"' in home_html

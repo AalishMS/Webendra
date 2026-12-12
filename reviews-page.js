@@ -31,6 +31,13 @@
   let listRequest = 0;
   let turnstileLoading = null;
 
+  // Lightweight WebP sizes from image-variants.js; the PNG remains the fallback.
+  function setPortrait(image, entry, sizes) {
+    if (typeof applyPortrait === "function") return applyPortrait(image, entry, { sizes });
+    image.src = entry.image;
+    return image;
+  }
+
   function stars(value) {
     const filled = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
     return "★".repeat(filled) + "☆".repeat(5 - filled);
@@ -55,11 +62,10 @@
     link.href = `/reviews.html?artwork=${entry.name.toLowerCase()}`;
     link.setAttribute("aria-label", `Reviews for ${entry.name}`);
     const image = document.createElement("img");
-    image.src = entry.image;
     image.alt = entry.alt;
-    image.width = 126;
-    image.height = 126;
     image.loading = "lazy";
+    image.decoding = "async";
+    setPortrait(image, entry, "160px");
     const name = document.createElement("strong");
     name.className = "artwork-card-name";
     name.textContent = entry.displayName || entry.name;
@@ -297,8 +303,8 @@
     document.title = `${character.name} reviews — Webendra`;
     document.querySelector("#detail-title").textContent = character.displayName || character.name;
     const image = document.querySelector("#detail-image");
-    image.src = character.image;
     image.alt = character.alt;
+    setPortrait(image, character, "(max-width: 42rem) 125px, 240px");
     const galleryPath = `/character/${artwork}`;
     document.querySelector("#detail-artwork-link").href = galleryPath;
     document.querySelector("#detail-gallery-link").href = galleryPath;

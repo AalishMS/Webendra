@@ -6,7 +6,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const fakeSupabase = `
 window.__reviews = {
   entries: [
@@ -180,7 +180,10 @@ test("reviews follow characters and support edits", async () => {
       return canvas && canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
         .data.some((value, index) => index % 4 === 3 && value > 0);
     });
-    assert.equal(await page.locator(".artwork-card").count(), 27);
+    assert.equal(await page.locator(".artwork-card").count(), await page.evaluate(() => characters.length));
+    // Cards use the small WebP size, never the full PNG.
+    await page.waitForFunction(() => /\/assets\/variants\/ballendra-320\.webp\?v=/.test(
+      document.querySelector('.artwork-card[href*="ballendra"] img').currentSrc));
     assert.equal(await page.locator('.artwork-card[href*="ballendra"] .card-rating').textContent(), "4.5 / 5 · 2 ratings");
     if (process.env.WEBENDRA_REVIEWS_OVERVIEW_SCREENSHOT) {
       await page.screenshot({ path: process.env.WEBENDRA_REVIEWS_OVERVIEW_SCREENSHOT, fullPage: true });

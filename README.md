@@ -14,6 +14,16 @@ python -m http.server 8000
 
 Open <http://localhost:8000>, then proceed with the arrow keys.
 
+| Key | Does |
+| --- | --- |
+| ← / → | Previous or next Endra (wraps around) |
+| Home / End | First or last Endra |
+| R | Randomendra: a random Endra, with no repeats until every one has appeared |
+| G | Indexendra: every Endra at a glance (also opens from the `№` number) |
+| C | Share or copy the current link |
+
+On a phone, swipe the portrait sideways; it follows your finger.
+
 ## Maintaining the gallery
 
 Edit `catalogue.js` when adding a character. Keep the asset as a square PNG with
@@ -38,6 +48,14 @@ the sequence with a commit message and push directly to remote. The tool updates
 the result. If the default port is occupied, the server automatically chooses another
 and prints its URL. Use `--port 5000` to request a particular port.
 
+The same command builds lightweight WebP display sizes (320, 640 and 1280 px
+wide) for every portrait in `assets/variants/`, so visitors download roughly a
+tenth of the PNG's bytes. The PNG stays the source of truth, the browser
+fallback, and what **Copy image** copies. Variants are rebuilt only when a PNG's
+bytes change, and `image-variants.js` lists the sizes that exist; a missing
+variant simply falls back to the PNG. Commit `assets/variants/` with the new
+portrait, because Vercel's build skips image generation.
+
 The generator verifies that every listed image exists. To cut out a new image
 without changing its colors, install `Pillow` and `rembg`, then run
 `python remove_bg.py input.jpg assets/nameendra.png`.
@@ -50,7 +68,10 @@ JavaScript runs.
 Run `node tests/curator_order_test.js` and `node tests/curator_git_test.js` for the curator save, rollback, and git checks.
 For browser checks, install Python Playwright and its Chromium browser, then run
 `python tests/curator_board_test.py`, `python tests/curator_commit_ui_test.py`, `python tests/curator_elements_test.py`, and
-`python tests/pwa_test.py`.
+`python tests/pwa_test.py`. `python tests/gallery_features_test.py` covers
+Indexendra, Randomendra, keys, touch swipes, image sizes and fallback, copying,
+and small-screen layout. `python tests/metadata_test.py` checks generated pages,
+share cards and variants; `node tests/reviews_test.js` needs Node Playwright.
 
 ## Theme
 

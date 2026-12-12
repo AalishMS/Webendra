@@ -69,6 +69,8 @@
     <link rel="apple-touch-icon" href="/assets/webendra-apple-touch.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://alzwwjpnkgolsehbhwnx.supabase.co" crossorigin />
 
     <script id="structured-data" type="application/ld+json">
       {
@@ -109,9 +111,11 @@
           <img
             id="character-image"
             src="/assets/ballendra.png?v=10ba5ea5d56768c2"
+            srcset="/assets/variants/ballendra-320.webp?v=10ba5ea5d56768c2 320w, /assets/variants/ballendra-640.webp?v=10ba5ea5d56768c2 640w, /assets/variants/ballendra-1024.webp?v=10ba5ea5d56768c2 1024w"
+            sizes="(max-width: 42rem) calc(100vw - 6rem), min(38rem, calc(100vw - 12rem))"
             alt="Ballendra, Balen Shah holding a basketball"
-            width="1254"
-            height="1254"
+            width="1024"
+            height="1024"
             fetchpriority="high"
           />
         </div>
@@ -119,9 +123,21 @@
           <h1 class="character-name">Ballendra</h1>
         </figcaption>
         <div class="character-meta">
-          <span id="catalogue-number" class="catalogue-number">№ 01 / 31</span>
+          <button id="index-btn" class="catalogue-button" type="button" aria-haspopup="dialog" aria-controls="index-dialog" title="Indexendra (G)">
+            <span id="catalogue-number" class="catalogue-number">№ 01 / 31</span><span class="visually-hidden">, open Indexendra</span>
+          </button>
           <span class="meta-separator" aria-hidden="true">·</span>
-          <button id="share-btn" class="curator-btn" type="button" aria-label="Share Ballendra" title="Share">
+          <button id="random-btn" class="curator-btn" type="button" aria-label="Randomendra, random character" title="Randomendra (R)">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="3.5" />
+              <circle class="pip" cx="8.5" cy="8.5" r="1.15" />
+              <circle class="pip" cx="15.5" cy="8.5" r="1.15" />
+              <circle class="pip" cx="12" cy="12" r="1.15" />
+              <circle class="pip" cx="8.5" cy="15.5" r="1.15" />
+              <circle class="pip" cx="15.5" cy="15.5" r="1.15" />
+            </svg>
+          </button>
+          <button id="share-btn" class="curator-btn" type="button" aria-label="Share Ballendra" title="Share (C)">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1" />
             </svg>
@@ -187,6 +203,18 @@
       </div>
       <div id="review-list" class="review-list" aria-live="polite"></div>
       <button id="review-more" class="review-more" type="button" hidden>Load more</button>
+    </dialog>
+
+    <dialog id="index-dialog" class="index-dialog" aria-labelledby="index-title">
+      <div class="index-dialog-header">
+        <h2 id="index-title">Indexendra</h2>
+        <button id="index-close" class="index-close" type="button" aria-label="Close Indexendra">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <ol id="index-grid" class="index-grid"></ol>
     </dialog>
 
     <div class="curator-colophon">
@@ -288,6 +316,7 @@
     </div>
 
     <script src="/catalogue.js"></script>
+    <script src="/image-variants.js"></script>
     <script src="/app.js"></script>
     <script src="/theme.js"></script>
     <script src="/reviews-config.js"></script>
